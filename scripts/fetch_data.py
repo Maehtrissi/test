@@ -45,13 +45,28 @@ def fx_rates(currencies):
     return rates
 
 
+_cagr_debug = {"n": 0}
+
+
+def _debug(msg):
+    if _cagr_debug["n"] < 5:
+        _cagr_debug["n"] += 1
+        print("  CAGR-Diagnose:", msg)
+
+
 def revenue_cagr(ticker):
     """Jährliches Umsatzwachstum (CAGR) über die verfügbaren Geschäftsjahre (max. 3 Jahre)."""
     try:
         stmt = ticker.income_stmt
-        if stmt is None or stmt.empty or "Total Revenue" not in stmt.index:
+        if stmt is None or stmt.empty:
+            _debug(f"{ticker.ticker}: leere Erfolgsrechnung")
             return None, None
-        rev = stmt.loc["Total Revenue"].dropna().sort_index()  # alt -> neu
+        row = next((r for r in ("Total Revenue", "TotalRevenue", "Operating Revenue", "OperatingRevenue")
+                    if r in stmt.index), None)
+        if row is None:
+            _debug(f"{ticker.ticker}: Zeilen {list(stmt.index)[:8]}")
+            return None, None
+        rev = stmt.loc[row].dropna().sort_index()  # alt -> neu
         rev = rev[rev > 0]
         if len(rev) < 2:
             return None, None
@@ -59,7 +74,8 @@ def revenue_cagr(ticker):
         years = len(rev) - 1
         cagr = (rev.iloc[-1] / rev.iloc[0]) ** (1 / years) - 1
         return num(cagr), years
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _debug(f"{ticker.ticker}: {type(exc).__name__}: {exc}")
         return None, None
 
 
@@ -73,6 +89,7 @@ def fetch_one(symbol, indices):
             t = yf.Ticker(symbol)
             info = t.info or {}
             if not info.get("quoteType") and not info.get("shortName"):
+                print("Keine Daten für", symbol, "| Felder:", list(info)[:5])
                 return None
             break
         except Exception as exc:  # noqa: BLE001
