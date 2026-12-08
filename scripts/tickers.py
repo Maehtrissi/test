@@ -5,6 +5,7 @@ Schweiz und Europa sind fest hinterlegt (Yahoo-Finance-Kürzel).
 """
 
 import re
+from pathlib import Path
 from io import StringIO
 
 import pandas as pd
@@ -67,6 +68,14 @@ def nasdaq100():
     return _ticker_column("https://en.wikipedia.org/wiki/Nasdaq-100", 90)
 
 
+def sp400():
+    return _ticker_column("https://en.wikipedia.org/wiki/List_of_S%26P_400_companies", 300)
+
+
+def sp600():
+    return _ticker_column("https://en.wikipedia.org/wiki/List_of_S%26P_600_companies", 400)
+
+
 # Reserve, falls Wikipedia nicht gelesen werden kann (Stand Ende 2026, ungefähr)
 NASDAQ100_FALLBACK = """
 AAPL MSFT NVDA AMZN GOOGL GOOG META AVGO TSLA COST NFLX PLTR ASML AMD CSCO TMUS AZN LIN
@@ -75,6 +84,17 @@ KLAC APP MELI INTC VRTX SBUX CRWD CEG MSTR CTAS DASH ORLY MDLZ PDD FTNT ABNB MAR
 REGN ADSK MNST AEP CSX WDAY PYPL CHTR ROP PCAR TRI NXPI AXON IDXX FAST PAYX ROST KDP DDOG
 EXC XEL ZS FANG CCEP TEAM VRSK CTSH BKR EA GEHC TTWO ODFL KHC LULU CSGP MCHP DXCM CDW ANSS
 BIIB ON GFS WBD MDB TTD
+""".split()
+
+# Beliebte Auslandsaktien (ADRs) und weitere bekannte US-Titel ausserhalb der grossen Indizes
+OTHERS = """
+TSM BABA PDD JD BIDU NIO LI XPEV BEKE TCOM SE GRAB CPNG MELI NU STNE PAGS XP PBR VALE ITUB
+BBD ABEV SONY TM HMC MUFG SMFG NMR INFY WIT HDB IBN TEVA NVO NVS UL BTI DEO BP SHEL TTE
+EQNR RIO BHP SAN BBVA ING DB UBS ARM SPOT NBIS ASTS RKLB IONQ RGTI SOUN HOOD SOFI AFRM
+UPST COIN MARA RIOT CLSK HUT CRWV CRCL SNOW NET U RBLX PATH AI DOCN GTLB S OKTA TWLO DUOL
+CELH ELF ONON BIRK CAVA TOST DKNG ROKU PINS SNAP LYFT GME AMC CHWY ETSY W HIMS OSCR
+DHT ZIM ECO FRO STNG INSW TNK GOGL SBLK FSM PAAS AG HL CDE EXK SVM MAG NEM GOLD AEM KGC
+WPM FNV TASK VICR GAP APA TROW
 """.split()
 
 SWITZERLAND = [s + ".SW" for s in """
@@ -107,9 +127,23 @@ EUROPE = (
 )
 
 
+def extra_tickers():
+    """Zusätzliche Kürzel (z. B. aus dem Portfolio), eine pro Zeile in extra_tickers.txt."""
+    path = Path(__file__).with_name("extra_tickers.txt")
+    if not path.exists():
+        return []
+    return [t.strip() for t in path.read_text().split() if t.strip()]
+
+
 def all_tickers():
     """Gibt {ticker: [indizes]} zurück."""
-    groups = {"S&P 500": [], "Nasdaq 100": [], "Schweiz": SWITZERLAND, "Europa": EUROPE}
+    groups = {"S&P 500": [], "Nasdaq 100": [], "US Mid & Small": [], "Schweiz": SWITZERLAND,
+              "Europa": EUROPE, "Weitere": sorted(set(OTHERS) | set(extra_tickers()))}
+    for fn in (sp400, sp600):
+        try:
+            groups["US Mid & Small"] += fn()
+        except Exception as exc:  # noqa: BLE001
+            print(fn.__name__, "konnte nicht geladen werden:", exc)
     try:
         groups["S&P 500"] = sp500()
     except Exception as exc:  # noqa: BLE001

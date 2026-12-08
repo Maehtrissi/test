@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Growth-Screener</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -57,8 +58,8 @@ td{font-family:var(--mono);font-size:13px}
 td.name{font-family:Inter,sans-serif}
 td.name b{font-weight:600}
 td.name small{display:block;color:var(--muted);font-size:12px;max-width:240px;overflow:hidden;text-overflow:ellipsis}
-tr.row{cursor:pointer}
-tr.row:hover td{background:#f8fbfa}
+tr.row,tr.pfrow{cursor:pointer}
+tr.row:hover td,tr.pfrow:hover td{background:#f8fbfa}
 .pos{color:var(--good)}.neg{color:var(--bad)}.na{color:#b3bdba}
 .score{display:inline-block;min-width:38px;padding:2px 6px;border-radius:6px;text-align:center;font-weight:500}
 tr.detail td{background:#fbfcfc;font-family:Inter,sans-serif;white-space:normal;text-align:left;padding:14px 16px}
@@ -71,11 +72,58 @@ tr.detail td{background:#fbfcfc;font-family:Inter,sans-serif;white-space:normal;
 .empty{padding:40px;text-align:center;color:var(--muted)}
 .note{color:var(--muted);font-size:12px;margin-top:14px}
 footer{padding:0 28px 30px;color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+.tab{border:0;background:transparent;padding:6px 14px;border-radius:8px;cursor:pointer;font-size:13px;color:var(--muted)}
+.tab.on{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+[hidden]{display:none!important}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card span{display:block;color:var(--muted);font-size:12px}
+.card b{display:block;font-size:22px;font-weight:600;margin-top:2px}
+.card small{color:var(--muted);font-size:12px}
+.pfgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}
+@media (max-width:1200px){.pfgrid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h2{margin:0 0 4px;font-size:15px;font-weight:600}
+.sub{color:var(--muted);font-size:12px;margin:0 0 10px}
+.tablewrap.flat{border:0;border-radius:0}
+table.pf{min-width:0}
+table.pf th,table.pf td{padding:8px 8px}
+.chk{font-family:Inter,sans-serif;font-weight:600}
+.chk.y{color:var(--good)}.chk.n{color:var(--bad)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
+.dot.g{background:#1f9d5c}.dot.y{background:#e0a100}.dot.r{background:#d2463c}.dot.x{background:#c5cdca}
+.bar{margin:6px 0}
+.bar div{display:flex;justify-content:space-between;font-size:13px}
+.bar i{display:block;height:6px;border-radius:3px;background:var(--accent);margin-top:3px}
+textarea#pfInput{width:100%;font-family:var(--mono);font-size:12px;border:1px solid var(--line);border-radius:8px;padding:8px}
+code{font-family:var(--mono);font-size:12px;background:var(--bg);padding:1px 4px;border-radius:4px}
+#gate{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10}
+#gate form{background:#fff;border:1px solid var(--line);border-radius:12px;padding:28px;width:min(360px,90vw)}
+#gate h2{margin:0 0 4px;font-size:18px}
+#gate input{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin:14px 0 6px}
+#gate .err{color:var(--bad);font-size:13px;min-height:18px}
+#gate button{width:100%;margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px;cursor:pointer}
+.locked .layout,.locked footer{filter:blur(6px);pointer-events:none;user-select:none}
 </style>
 </head>
 <body>
+<div id="gate" hidden>
+  <form id="gateForm" autocomplete="on">
+    <h2>Growth-Screener</h2>
+    <p class="sub">Bitte Passwort eingeben.</p>
+    <input type="text" name="username" value="growth-screener" autocomplete="username" hidden>
+    <input id="gatePw" type="password" autocomplete="current-password" placeholder="Passwort" required>
+    <div class="err" id="gateErr"></div>
+    <button type="submit" id="gateBtn">Entsperren</button>
+  </form>
+</div>
 <header>
   <h1>Growth<span>-Screener</span></h1>
+  <nav class="tabs">
+    <button class="tab on" data-view="screener">Screener</button>
+    <button class="tab" data-view="portfolio">Mein Portfolio</button>
+  </nav>
   <div class="meta" id="meta">Daten werden geladen …</div>
 </header>
 
@@ -101,7 +149,29 @@ footer{padding:0 28px 30px;color:var(--muted);font-size:12px}
     <p class="note">Keine Anlageempfehlung. Daten von Yahoo Finance, ohne Gewähr. Werte können fehlen oder verzögert sein.</p>
   </aside>
 
-  <main>
+  <main id="portfolioView" hidden>
+    <div class="cards" id="pfCards"></div>
+    <div class="pfgrid">
+      <div class="panel">
+        <h2>Positionen</h2>
+        <p class="sub">Bewertet mit den Filtern links. Ändere sie, und die Bewertung passt sich sofort an.</p>
+        <div class="tablewrap flat"><table class="pf"><thead id="pfHead"></thead><tbody id="pfBody"></tbody></table></div>
+      </div>
+      <div class="side">
+        <div class="panel"><h2>Sektoren</h2><div id="pfSectors"></div></div>
+        <div class="panel"><h2>Länder</h2><div id="pfCountries"></div></div>
+        <div class="panel">
+          <h2>Positionen eingeben</h2>
+          <p class="sub">Eine Position pro Zeile: Kürzel und Betrag, z. B. <code>NVDA 1200</code>. eToro-Kürzel wie <code>NESN.ZU</code> werden erkannt. Die Daten bleiben nur in diesem Browser.</p>
+          <textarea id="pfInput" rows="10" spellcheck="false" placeholder="NVDA 1200&#10;MSFT 800&#10;NESN.ZU 500"></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px"><button class="btn on" id="pfSave">Bewerten</button><button class="btn" id="pfClear">Leeren</button></div>
+          <p class="sub" id="pfMsg"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <main id="screenerView">
     <div class="toolbar">
       <div class="count" id="count">–</div>
       <input class="search" id="search" type="search" placeholder="Name oder Kürzel suchen">
@@ -118,7 +188,7 @@ footer{padding:0 28px 30px;color:var(--muted);font-size:12px}
 <footer>Der Score (0–100) vergleicht die angezeigten Aktien untereinander: Wachstum, Margen, Rule of 40, Eigenkapitalrendite, PEG und Kurstrend werden je in eine Rangzahl umgerechnet und gemittelt.</footer>
 
 <script>
-const MARKETS = ["S&P 500", "Nasdaq 100", "Schweiz", "Europa"];
+const MARKETS = ["S&P 500", "Nasdaq 100", "US Mid & Small", "Schweiz", "Europa", "Weitere"];
 
 const derived = {
   rule40: s => {
@@ -247,24 +317,29 @@ function passes(s) {
   }
   for (const f of FILTERS) {
     if (!state.active[f.key]) continue;
-    const v = val(s, f.key);
-    if (v == null) { if (state.strictMissing) return false; continue; }
-    const t = state.values[f.key];
-    if (f.op === "bool") { if (v !== true) return false; continue; }
-    const lim = f.unit === "%" ? t / 100 : t;
-    if (f.op === "min" && v < lim) return false;
-    if (f.op === "max") {
-      if (f.key === "peg" || f.key === "forwardPe" || f.key === "evSales") { if (v <= 0 || v > lim) return false; }
-      else if (v > lim) return false;
-    }
+    const ok = filterResult(s, f);
+    if (ok === null) { if (state.strictMissing) return false; continue; }
+    if (!ok) return false;
   }
   return true;
 }
 
-function computeScores(rows) {
+// true = erfüllt, false = nicht erfüllt, null = Wert fehlt
+function filterResult(s, f) {
+  const v = val(s, f.key);
+  if (v == null) return null;
+  if (f.op === "bool") return v === true;
+  const t = state.values[f.key];
+  const lim = f.unit === "%" ? t / 100 : t;
+  if (f.op === "min") return v >= lim;
+  if (f.key === "peg" || f.key === "forwardPe" || f.key === "evSales") return v > 0 && v <= lim;
+  return v <= lim;
+}
+
+function computeScores(rows, universe = rows, prop = "_score") {
   const ranks = {};
   for (const [key] of SCORE_PARTS) {
-    const vals = rows.map(r => val(r, key)).filter(v => v != null && (key !== "peg" || v > 0)).sort((a,b) => a-b);
+    const vals = universe.map(r => val(r, key)).filter(v => v != null && (key !== "peg" || v > 0)).sort((a,b) => a-b);
     ranks[key] = vals;
   }
   for (const r of rows) {
@@ -278,7 +353,7 @@ function computeScores(rows) {
       if (weight < 0) pct = 1 - pct;
       sum += Math.min(1, pct) * Math.abs(weight); w += Math.abs(weight);
     }
-    r._score = w >= 2 ? Math.round(sum / w * 100) : null;
+    r[prop] = w >= 2 ? Math.round(sum / w * 100) : null;
   }
 }
 
@@ -319,6 +394,7 @@ function renderHead() {
 
 let lastRows = [];
 function renderTable() {
+  if (typeof view !== "undefined" && view === "portfolio") renderPortfolio();
   const rows = DATA.filter(passes);
   computeScores(rows);
   const key = state.sort, dir = state.dir;
@@ -431,7 +507,207 @@ $("csv").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
+
+// ---------- Portfolio ----------
+const PF_KEY = "growth-screener-portfolio";
+let PORTFOLIO = null;      // {source, updated, totalValue, cash, positions:[...]}
+let PRIVATE_KEY = null;
+let view = "screener";
+
+function etoroToYahoo(sym) {
+  const s = String(sym).trim().toUpperCase();
+  const special = {"ROP.ZU": "RO.SW", "ROG.ZU": "RO.SW", "NOVN.ZU": "NOVN.SW"};
+  if (special[s]) return special[s];
+  if (s.endsWith(".ZU")) return s.slice(0, -3) + ".SW";
+  if (s.endsWith(".NV")) return s.slice(0, -3) + ".AS";
+  if (s.endsWith(".FI")) return s.slice(0, -3) + ".HE";
+  return s;
+}
+
+function parseManual(text) {
+  const positions = [];
+  for (const line of text.split(/\n/)) {
+    const parts = line.trim().split(/[\s,;\t]+/).filter(Boolean);
+    if (!parts.length) continue;
+    const amount = parseFloat((parts[1] || "").replace("'", ""));
+    positions.push({etoroSymbol: parts[0], symbol: etoroToYahoo(parts[0]), name: "", value: isNaN(amount) ? 1 : amount});
+  }
+  const total = positions.reduce((a, p) => a + p.value, 0);
+  return {source: "manuell", updated: new Date().toISOString(), totalValue: total, positions};
+}
+
+function loadManual() {
+  try { const t = localStorage.getItem(PF_KEY); if (t) { $("pfInput").value = t; return parseManual(t); } } catch (e) {}
+  return null;
+}
+
+function ampel(pos) {
+  if (!pos.stock) return "x";
+  const results = pos.checks.filter(c => c !== null);
+  if (!results.length) return "x";
+  const share = results.filter(Boolean).length / pos.checks.length;
+  if (share === 1) return "g";
+  return share >= 0.5 ? "y" : "r";
+}
+
+function evaluatePortfolio() {
+  if (!PORTFOLIO) return [];
+  const bySym = new Map(DATA.map(s => [s.symbol, s]));
+  const active = FILTERS.filter(f => state.active[f.key]);
+  const total = PORTFOLIO.positions.reduce((a, p) => a + (p.value || 0), 0) || 1;
+  const rows = PORTFOLIO.positions.map(p => {
+    const stock = bySym.get(p.symbol) || bySym.get(p.symbol.replace(".", "-")) || null;
+    return {...p, stock, weight: (p.value || 0) / total, checks: stock ? active.map(f => filterResult(stock, f)) : []};
+  });
+  const stocks = rows.filter(r => r.stock).map(r => r.stock);
+  computeScores(stocks, DATA, "_pfScore");
+  for (const r of rows) { r.score = r.stock ? r.stock._pfScore : null; r.light = ampel(r); }
+  rows.sort((a, b) => b.value - a.value);
+  return {rows, active, total};
+}
+
+function bars(groups, total) {
+  const list = [...groups.entries()].sort((a, b) => b[1] - a[1]);
+  return list.map(([k, v]) => `<div class="bar"><div><span>${esc(k)}</span><span>${(v / total * 100).toFixed(0)}%</span></div><i style="width:${(v / total * 100).toFixed(1)}%"></i></div>`).join("");
+}
+
+function renderPortfolio() {
+  if (!PORTFOLIO || !PORTFOLIO.positions.length) {
+    $("pfCards").innerHTML = "";
+    $("pfHead").innerHTML = "";
+    $("pfBody").innerHTML = `<tr><td class="empty">Noch kein Portfolio. Gib rechts deine Positionen ein${PRIVATE_KEY ? "" : " oder entsperre die Seite mit deinem Passwort"}.</td></tr>`;
+    $("pfSectors").innerHTML = $("pfCountries").innerHTML = '<p class="sub">–</p>';
+    return;
+  }
+  const {rows, active, total} = evaluatePortfolio();
+  const rated = rows.filter(r => r.score != null);
+  const ratedValue = rated.reduce((a, r) => a + r.value, 0);
+  const wScore = ratedValue ? Math.round(rated.reduce((a, r) => a + r.score * r.value, 0) / ratedValue) : null;
+  const green = rows.filter(r => r.light === "g").reduce((a, r) => a + r.value, 0);
+  const unrated = rows.filter(r => !r.stock);
+  const cur = PORTFOLIO.currency || "USD";
+  const money = v => v.toLocaleString("de-CH", {maximumFractionDigits: 0});
+  const updated = PORTFOLIO.updated ? new Date(PORTFOLIO.updated).toLocaleDateString("de-CH") : "";
+  $("pfCards").innerHTML = `
+    <div class="card"><span>Wert der Positionen</span><b>${money(total)} ${esc(cur)}</b><small>${PORTFOLIO.source === "etoro" ? "eToro, Stand " + esc(updated) : "manuell eingegeben"}</small></div>
+    <div class="card"><span>Gewichteter Score</span><b>${wScore ?? "–"}</b><small>0–100, im Vergleich zu allen ${DATA.length} Aktien</small></div>
+    <div class="card"><span>Erfüllt alle Filter</span><b>${(green / total * 100).toFixed(0)}%</b><small>Anteil am Wert, ${rows.filter(r => r.light === "g").length} Positionen</small></div>
+    <div class="card"><span>Nicht bewertbar</span><b>${unrated.length}</b><small>${(unrated.reduce((a, r) => a + r.value, 0) / total * 100).toFixed(0)}% des Werts (ETF, Krypto, Index)</small></div>`;
+
+  $("pfHead").innerHTML = `<tr><th>Ampel</th><th>Position</th><th>Anteil</th><th>Score</th><th>G/V</th>${active.map(f => `<th title="${esc(f.help)}">${esc(f.label)}</th>`).join("")}</tr>`;
+  $("pfBody").innerHTML = rows.map(r => {
+    const name = r.stock ? r.stock.name : (r.name || "");
+    const pnl = r.pnlPercent != null ? fmt(r.pnlPercent / 100, "pct") : '<span class="na">–</span>';
+    const sc = r.score == null ? '<span class="na">–</span>' : `<span class="score" style="background:hsl(${Math.round(r.score * 1.3)},55%,${92 - r.score * .12}%)">${r.score}</span>`;
+    const checks = r.stock ? r.checks.map((c, i) => {
+      const f = active[i], v = val(r.stock, f.key);
+      const shown = f.op === "bool" ? "" : " " + fmt(v, f.unit === "%" ? "pct" : "x").replace(/<[^>]+>/g, "");
+      return `<td><span class="chk ${c === null ? "" : c ? "y" : "n"}">${c === null ? '<span class="na">–</span>' : c ? "✓" : "✗"}</span><small style="color:var(--muted)">${c === null ? "" : esc(shown)}</small></td>`;
+    }).join("") : `<td colspan="${active.length}" style="text-align:left;color:var(--muted);font-family:Inter">Nicht im Datensatz: ETF, Krypto, Index oder unbekanntes Kürzel</td>`;
+    return `<tr class="${r.stock ? "pfrow" : ""}" ${r.stock ? `data-pf="${esc(r.stock.symbol)}"` : ""}>
+      <td><span class="dot ${r.light}"></span></td>
+      <td class="name"><b>${esc(r.etoroSymbol || r.symbol)}</b><small>${esc(name)}</small></td>
+      <td>${(r.weight * 100).toFixed(1)}%</td><td>${sc}</td><td>${pnl}</td>${checks}</tr>`;
+  }).join("");
+
+  const sectors = new Map(), countries = new Map();
+  for (const r of rows) {
+    const sk = r.stock ? r.stock.sector : "Nicht bewertbar", ck = r.stock ? (r.stock.country || "Unbekannt") : "Nicht bewertbar";
+    sectors.set(sk, (sectors.get(sk) || 0) + r.value);
+    countries.set(ck, (countries.get(ck) || 0) + r.value);
+  }
+  $("pfSectors").innerHTML = bars(sectors, total);
+  $("pfCountries").innerHTML = bars(countries, total);
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("on", t.dataset.view === v));
+  $("screenerView").hidden = v !== "screener";
+  $("portfolioView").hidden = v !== "portfolio";
+  if (v === "portfolio") renderPortfolio();
+}
+
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => setView(t.dataset.view)));
+$("pfSave").addEventListener("click", () => {
+  const text = $("pfInput").value;
+  try { localStorage.setItem(PF_KEY, text); } catch (e) {}
+  PORTFOLIO = parseManual(text);
+  $("pfMsg").textContent = `${PORTFOLIO.positions.length} Positionen übernommen.`;
+  renderPortfolio();
+});
+$("pfClear").addEventListener("click", () => {
+  $("pfInput").value = "";
+  try { localStorage.removeItem(PF_KEY); } catch (e) {}
+  PORTFOLIO = null; $("pfMsg").textContent = ""; renderPortfolio();
+});
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-pf]");
+  if (t) { setView("screener"); state.search = t.dataset.pf; $("search").value = t.dataset.pf; state.open = t.dataset.pf;
+    state.markets = [...MARKETS]; state.sectors = null; renderChips(); renderTable(); }
+});
+
+// ---------- Passwort und Entschlüsselung ----------
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function unlock(password, keyInfo) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const kek = await crypto.subtle.deriveKey({name: "PBKDF2", salt: unb64(keyInfo.kdf.salt), iterations: keyInfo.kdf.iterations, hash: "SHA-256"},
+    base, {name: "AES-GCM", length: 256}, false, ["decrypt"]);
+  const pkcs8 = await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(keyInfo.iv)}, kek, unb64(keyInfo.wrappedPrivateKey));
+  return crypto.subtle.importKey("pkcs8", pkcs8, {name: "RSA-OAEP", hash: "SHA-256"}, false, ["decrypt"]);
+}
+
+async function loadEncryptedPortfolio() {
+  try {
+    const res = await fetch("data/portfolio.enc.json", {cache: "no-cache"});
+    if (!res.ok) return null;
+    const enc = await res.json();
+    const aesRaw = await crypto.subtle.decrypt({name: "RSA-OAEP"}, PRIVATE_KEY, unb64(enc.wrappedKey));
+    const aes = await crypto.subtle.importKey("raw", aesRaw, "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: unb64(enc.iv)}, aes, unb64(enc.ciphertext));
+    const pf = JSON.parse(new TextDecoder().decode(plain));
+    pf.source = "etoro";
+    return pf;
+  } catch (e) { console.warn("Portfolio konnte nicht entschlüsselt werden", e); return null; }
+}
+
+async function gate() {
+  let keyInfo = null;
+  try { const r = await fetch("data/key.json", {cache: "no-cache"}); if (r.ok) keyInfo = await r.json(); } catch (e) {}
+  if (!keyInfo) return; // noch kein Passwort eingerichtet
+  document.body.classList.add("locked");
+  $("gate").hidden = false;
+  const tryPw = async pw => {
+    try { PRIVATE_KEY = await unlock(pw, keyInfo); return true; } catch (e) { return false; }
+  };
+  let saved = null;
+  try { saved = sessionStorage.getItem("gs-pw"); } catch (e) {}
+  if (saved && await tryPw(saved)) return finish();
+  $("gatePw").focus();
+  await new Promise(resolve => {
+    $("gateForm").addEventListener("submit", async e => {
+      e.preventDefault();
+      $("gateBtn").textContent = "Prüfe …"; $("gateErr").textContent = "";
+      const pw = $("gatePw").value;
+      if (await tryPw(pw)) {
+        try { sessionStorage.setItem("gs-pw", pw); } catch (e) {}
+        resolve();
+      } else {
+        $("gateErr").textContent = "Falsches Passwort.";
+        $("gateBtn").textContent = "Entsperren";
+      }
+    });
+  });
+  return finish();
+  function finish() {
+    $("gate").hidden = true;
+    document.body.classList.remove("locked");
+  }
+}
+
 (async function init() {
+  await gate();
   if (!load()) applyPreset(state.preset);
   for (const f of FILTERS) if (!(f.key in state.values)) state.values[f.key] = defaultValue(f);
   try {
@@ -449,6 +725,8 @@ $("csv").addEventListener("click", () => {
     return;
   }
   renderAll();
+  PORTFOLIO = (PRIVATE_KEY && await loadEncryptedPortfolio()) || loadManual();
+  if (location.hash === "#portfolio") setView("portfolio");
 })();
 </script>
 </body>
