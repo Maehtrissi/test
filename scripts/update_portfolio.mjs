@@ -51,11 +51,15 @@ try {
 // Neue Kürzel für den Screener vormerken (nur Kürzel, keine Beträge).
 // Krypto und Indizes (ohne Kennzahlen) werden übersprungen.
 const extraFile = join(root, "scripts", "extra_tickers.txt");
-const known = new Set(existsSync(extraFile) ? readFileSync(extraFile, "utf8").split(/\s+/).filter(Boolean) : []);
+const extra = existsSync(extraFile) ? readFileSync(extraFile, "utf8").split(/\s+/).filter(Boolean) : [];
+// Kürzel, die schon im Universum sind, nicht nochmals aufführen (sonst wäre die Liste = dein Portfolio)
+const stocksFile = join(root, "data", "stocks.json");
+const universe = existsSync(stocksFile) ? JSON.parse(readFileSync(stocksFile, "utf8")).stocks.map(s => s.symbol) : [];
+const known = new Set([...extra, ...universe]);
 const skip = /^(BTC|ETH|SOL|XRP|ADA|DOGE)$|[0-9]{2}$|^(SPX500|NSDQ100|DJ30|GER40|UK100|SWITZERLAND20)$/i;
 const added = positions.map(p => p.symbol).filter(s => !skip.test(s) && !known.has(s));
 if (added.length) {
-  writeFileSync(extraFile, [...known, ...added].sort().join("\n") + "\n");
+  writeFileSync(extraFile, [...extra, ...added].sort().join("\n") + "\n");
   console.log("Neue Kürzel in extra_tickers.txt:", added.join(", "));
 }
 console.log(`${positions.length} Positionen verarbeitet.`);
