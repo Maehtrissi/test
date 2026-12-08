@@ -63,7 +63,11 @@ def revenue_cagr(ticker):
         return None, None
 
 
+RETRY = "RETRY"
+
+
 def fetch_one(symbol, indices):
+    """Gibt die Kennzahlen zurück, None (keine Daten) oder RETRY (z. B. Yahoo-Limit)."""
     for attempt in range(3):
         try:
             t = yf.Ticker(symbol)
@@ -74,8 +78,8 @@ def fetch_one(symbol, indices):
         except Exception as exc:  # noqa: BLE001
             if attempt == 2:
                 print("Fehler bei", symbol, exc)
-                return None
-            time.sleep(3 * (attempt + 1))
+                return RETRY
+            time.sleep(5 * (attempt + 1))
 
     price = num(info.get("currentPrice")) or num(info.get("regularMarketPrice"))
     currency = info.get("currency") or "USD"
@@ -132,7 +136,7 @@ def fetch_one(symbol, indices):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=0, help="nur die ersten N Ticker (Test)")
-    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--workers", type=int, default=3)
     args = parser.parse_args()
 
     tickers = all_tickers()
@@ -141,14 +145,38 @@ def main():
         items = items[: args.limit]
     print(f"Lade {len(items)} Aktien ...")
 
-    rows, failed = [], []
+    rows, failed, retry = [], [], []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         futures = {pool.submit(fetch_one, sym, idx): sym for sym, idx in items}
         for i, fut in enumerate(as_completed(futures), 1):
-            row = fut.result()
-            (rows.append(row) if row else failed.append(futures[fut]))
+            row, sym = fut.result(), futures[fut]
+            if row == RETRY:
+                retry.append(sym)
+            elif row:
+                rows.append(row)
+            else:
+                failed.append(sym)
             if i % 50 == 0:
                 print(f"  {i}/{len(items)}")
+
+    # Zweiter und dritter Durchgang: langsam und nacheinander, damit Yahoo nicht blockiert
+    for round_no in (1, 2):
+        if not retry:
+            break
+        print(f"Durchgang {round_no + 1}: {len(retry)} Aktien nach Pause erneut laden ...")
+        time.sleep(90)
+        still = []
+        for sym in retry:
+            row = fetch_one(sym, tickers[sym])
+            if row == RETRY:
+                still.append(sym)
+            elif row:
+                rows.append(row)
+            else:
+                failed.append(sym)
+            time.sleep(1.5)
+        retry = still
+    failed += retry
 
     rates = fx_rates({r["currency"] for r in rows})
     for r in rows:

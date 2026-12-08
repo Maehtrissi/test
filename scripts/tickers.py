@@ -22,19 +22,26 @@ def _yahoo(symbol):
     return str(symbol).strip().replace(".", "-")
 
 
-def sp500():
-    for t in _wiki_tables("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"):
-        if "Symbol" in t.columns:
-            return [_yahoo(s) for s in t["Symbol"].dropna()]
+def _ticker_column(url, min_rows):
+    """Sucht in allen Tabellen der Seite eine Spalte «Ticker»/«Symbol» mit genug Zeilen."""
+    for t in _wiki_tables(url):
+        if len(t) < min_rows:
+            continue
+        cols = [" ".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in t.columns]
+        for i, name in enumerate(cols):
+            low = name.lower()
+            if "ticker" in low or "symbol" in low:
+                values = t.iloc[:, i].dropna().astype(str)
+                return [_yahoo(s) for s in values if 0 < len(s) <= 6]
     return []
+
+
+def sp500():
+    return _ticker_column("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies", 400)
 
 
 def nasdaq100():
-    for t in _wiki_tables("https://en.wikipedia.org/wiki/Nasdaq-100"):
-        for col in ("Ticker", "Symbol"):
-            if col in t.columns and len(t) > 80:
-                return [_yahoo(s) for s in t[col].dropna()]
-    return []
+    return _ticker_column("https://en.wikipedia.org/wiki/Nasdaq-100", 90)
 
 
 SWITZERLAND = [s + ".SW" for s in """
