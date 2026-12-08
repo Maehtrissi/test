@@ -6,6 +6,7 @@ Läuft täglich per GitHub Action. Lokal: python scripts/fetch_data.py [--limit 
 import argparse
 import json
 import math
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -64,7 +65,7 @@ def revenue_cagr(ticker):
         row = next((r for r in ("Total Revenue", "TotalRevenue", "Operating Revenue", "OperatingRevenue")
                     if r in stmt.index), None)
         if row is None:
-            _debug(f"{ticker.ticker}: Zeilen {list(stmt.index)[:8]}")
+            _debug(f"{ticker.ticker}: {len(stmt.index)} Zeilen, mit rev/sales: {[i for i in stmt.index if re.search('rev|sales', str(i), re.I)]}, Spalten {list(stmt.columns)[:4]}")
             return None, None
         rev = stmt.loc[row].dropna().sort_index()  # alt -> neu
         rev = rev[rev > 0]
