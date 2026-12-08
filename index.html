@@ -185,7 +185,7 @@ code{font-family:var(--mono);font-size:12px;background:var(--bg);padding:1px 4px
     </div>
   </main>
 </div>
-<footer>Der Score (0–100) vergleicht die angezeigten Aktien untereinander: Wachstum, Margen, Rule of 40, Eigenkapitalrendite, PEG und Kurstrend werden je in eine Rangzahl umgerechnet und gemittelt.</footer>
+<footer>Der Score (0–100) vergleicht die Aktien untereinander. Welche Kennzahlen zählen, hängt von der Vorlage ab: Growth (Wachstum, Margen, Rule of 40, ROE, PEG, Trend), Dividende (Rendite, Ausschüttungsquote, Cashflow, Schulden, Beta) oder Value (KGV, EV/Umsatz, ROE, Cashflow, Schulden).</footer>
 
 <script>
 const MARKETS = ["S&P 500", "Nasdaq 100", "US Mid & Small", "Schweiz", "Europa", "Weitere"];
@@ -197,6 +197,7 @@ const derived = {
     return (g == null || m == null) ? null : g + m;
   },
   accel: s => (s.revGrowthQ == null || s.revCagr == null) ? null : s.revGrowthQ - s.revCagr,
+  mcapMax: s => s.marketCapUsd == null ? null : s.marketCapUsd / 1e9,
 };
 const val = (s, key) => derived[key] ? derived[key](s) : s[key];
 
@@ -217,14 +218,44 @@ const FILTERS = [
   {group:"Momentum", key:"perf1y", label:"Performance 1 Jahr", op:"min", unit:"%", help:"Kursveränderung über 52 Wochen"},
   {group:"Momentum", key:"analystUpside", label:"Kursziel der Analysten", op:"min", unit:"%", help:"Abstand vom Kurs zum durchschnittlichen Kursziel"},
   {group:"Insider", key:"insiders", label:"Insider-Anteil", op:"min", unit:"%", help:"Anteil der Aktien im Besitz von Management und Gründern"},
+  {group:"Grösse", key:"mcapMax", label:"Börsenwert höchstens", op:"max", unit:"Mrd", help:"In Mrd. USD. Kleine Firmen (Small Caps) haben mehr Potenzial, aber auch mehr Risiko"},
+  {group:"Dividende", key:"divYield", label:"Dividendenrendite", op:"min", unit:"%", help:"Jährliche Dividende im Verhältnis zum Aktienkurs"},
+  {group:"Dividende", key:"payoutRatio", label:"Ausschüttungsquote", op:"max", unit:"%", help:"Anteil des Gewinns, der ausgeschüttet wird. Unter 75 % ist meist nachhaltig"},
+  {group:"Dividende", key:"divYield5y", label:"Ø Dividendenrendite 5 Jahre", op:"min", unit:"%", help:"Zeigt, ob die Firma schon länger Dividende zahlt"},
+  {group:"Risiko", key:"beta", label:"Beta", op:"max", unit:"x", help:"Schwankung im Vergleich zum Markt. 1 = wie der Markt, unter 1 = ruhiger"},
 ];
 
+// _minCap: Mindestgrösse in Mrd. USD, _score: welcher Score passt zur Vorlage
 const PRESETS = {
-  "Growth Standard": {revGrowthQ:20, revCagr:15, epsGrowthQ:20, grossMargin:40, rule40:40, roe:15, fcfPositive:true, peg:2, netDebtEbitda:2, vsMa200:0},
-  "Growth locker":   {revGrowthQ:15, grossMargin:30, rule40:30, vsMa200:0},
-  "Qualitäts-Growth":{revCagr:10, grossMargin:50, roe:20, fcfPositive:true, netDebtEbitda:1.5, peg:2.5},
-  "Momentum":        {revGrowthQ:10, vsMa200:5, perf1y:20, accel:0},
-  "Alle":            {},
+  "Growth Standard":      {_minCap:2, _score:"growth", revGrowthQ:20, revCagr:15, epsGrowthQ:20, grossMargin:40, rule40:40, roe:15, fcfPositive:true, peg:2, netDebtEbitda:2, vsMa200:0},
+  "Growth locker":        {_minCap:2, _score:"growth", revGrowthQ:15, grossMargin:30, rule40:30, vsMa200:0},
+  "Qualitäts-Growth":     {_minCap:2, _score:"growth", revCagr:10, grossMargin:50, roe:20, fcfPositive:true, netDebtEbitda:1.5, peg:2.5},
+  "Small-Cap Growth":     {_minCap:0.3, _score:"growth", mcapMax:10, revGrowthQ:25, grossMargin:40, rule40:30, vsMa200:0, netDebtEbitda:3},
+  "Small-Cap Qualität":   {_minCap:0.3, _score:"growth", mcapMax:10, revCagr:10, roe:15, fcfPositive:true, netDebtEbitda:1.5, peg:2},
+  "Momentum":             {_minCap:2, _score:"growth", revGrowthQ:10, vsMa200:5, perf1y:20, accel:0},
+  "Dividende":            {_minCap:2, _score:"dividend", divYield:3, payoutRatio:75, fcfPositive:true, netDebtEbitda:3, roe:10},
+  "Dividende + Wachstum": {_minCap:2, _score:"dividend", divYield:1.5, payoutRatio:60, revCagr:5, roe:15, fcfPositive:true},
+  "Value":                {_minCap:1, _score:"value", forwardPe:15, evSales:3, roe:10, fcfPositive:true, netDebtEbitda:2},
+  "Defensiv":             {_minCap:5, _score:"dividend", beta:0.8, divYield:2, netDebtEbitda:2.5, fcfPositive:true},
+  "Alle":                 {_minCap:0, _score:"growth"},
+};
+const PRESET_HELP = {
+  "Growth Standard": "Starkes, profitables Wachstum zu vernünftigem Preis",
+  "Growth locker": "Wachstum mit weniger strengen Regeln, mehr Treffer",
+  "Qualitäts-Growth": "Hohe Margen, hohe Rendite, wenig Schulden",
+  "Small-Cap Growth": "Kleine Firmen (0.3–10 Mrd.) mit schnellem Wachstum und intaktem Trend",
+  "Small-Cap Qualität": "Kleine, profitable Firmen mit solider Bilanz",
+  "Momentum": "Aktien, die gerade stark laufen und schneller wachsen",
+  "Dividende": "Hohe, nachhaltige Dividende aus echtem Cashflow",
+  "Dividende + Wachstum": "Moderate Dividende, dafür wachsende Firmen",
+  "Value": "Günstig bewertet, aber profitabel",
+  "Defensiv": "Ruhige Aktien mit Dividende für schwierige Börsenphasen",
+  "Alle": "Keine Filter",
+};
+const SCORE_PROFILES = {
+  growth:   {label:"Growth-Score", parts:[["revGrowthQ",1],["revCagr",1],["epsGrowthQ",.5],["grossMargin",1],["rule40",1],["roe",.5],["peg",-.5],["vsMa200",.5]]},
+  dividend: {label:"Dividenden-Score", parts:[["divYield",1],["divYield5y",.5],["payoutRatio",-.5],["roe",.5],["fcfMargin",.5],["netDebtEbitda",-.5],["beta",-.25]]},
+  value:    {label:"Value-Score", parts:[["forwardPe",-1],["evSales",-.5],["roe",1],["fcfMargin",.5],["netDebtEbitda",-.5]]},
 };
 
 const COLUMNS = [
@@ -242,6 +273,7 @@ const COLUMNS = [
   {key:"netDebtEbitda", label:"Schulden/EBITDA", fmt:"x"},
   {key:"vsMa200", label:"vs. 200T", fmt:"pct"},
   {key:"perf1y", label:"1 Jahr", fmt:"pct"},
+  {key:"divYield", label:"Dividende", fmt:"pct"},
 ];
 
 const DETAILS = [
@@ -254,15 +286,15 @@ const DETAILS = [
   ["EV/Umsatz","evSales","x"],["Nettoschulden/EBITDA","netDebtEbitda","x"],["vs. 200-Tage-Linie","vsMa200","pct"],
   ["Performance 1 Jahr","perf1y","pct"],["Analysten-Kursziel","analystUpside","pct"],
   ["Analysten (1=Kauf, 5=Verkauf)","recommendation","x"],["Insider-Anteil","insiders","pct"],
+  ["Dividendenrendite","divYield","pct"],["Ausschüttungsquote","payoutRatio","pct"],["Ø Dividende 5 Jahre","divYield5y","pct"],["Beta","beta","x"],
 ];
 
-const SCORE_PARTS = [["revGrowthQ",1],["revCagr",1],["epsGrowthQ",.5],["grossMargin",1],["rule40",1],["roe",.5],["peg",-.5],["vsMa200",.5]];
 
 const STORE_KEY = "growth-screener-v1";
 let DATA = [], ALL_SECTORS = [];
 let state = {
   preset: "Growth Standard", values: {}, active: {}, markets: [...MARKETS], sectors: null,
-  strictMissing: true, minCap: 2, search: "", sort: "score", dir: -1, open: null,
+  strictMissing: true, minCap: 2, scoreProfile: "growth", search: "", sort: "score", dir: -1, open: null,
 };
 
 const $ = id => document.getElementById(id);
@@ -286,6 +318,8 @@ function applyPreset(name) {
   const p = PRESETS[name];
   state.active = {};
   state.values = {};
+  state.minCap = p._minCap ?? 2;
+  state.scoreProfile = p._score || "growth";
   for (const f of FILTERS) {
     if (f.key in p) { state.active[f.key] = true; state.values[f.key] = p[f.key]; }
     else state.values[f.key] = defaultValue(f);
@@ -293,7 +327,7 @@ function applyPreset(name) {
 }
 function defaultValue(f) {
   if (f.op === "bool") return true;
-  return {revGrowthQ:20,revCagr:15,epsGrowthQ:20,accel:0,grossMargin:40,rule40:40,roe:15,peg:2,forwardPe:40,evSales:15,netDebtEbitda:2,vsMa200:0,perf1y:0,analystUpside:0,insiders:5}[f.key] ?? 0;
+  return {revGrowthQ:20,revCagr:15,epsGrowthQ:20,accel:0,grossMargin:40,rule40:40,roe:15,peg:2,forwardPe:40,evSales:15,netDebtEbitda:2,vsMa200:0,perf1y:0,analystUpside:0,insiders:5,mcapMax:10,divYield:3,payoutRatio:75,divYield5y:2,beta:1}[f.key] ?? 0;
 }
 
 function save() {
@@ -336,17 +370,20 @@ function filterResult(s, f) {
   return v <= lim;
 }
 
+const LOWER_POSITIVE = new Set(["peg", "forwardPe", "evSales"]);
+function scoreParts() { return (SCORE_PROFILES[state.scoreProfile] || SCORE_PROFILES.growth).parts; }
 function computeScores(rows, universe = rows, prop = "_score") {
+  const SCORE_PARTS = scoreParts();
   const ranks = {};
   for (const [key] of SCORE_PARTS) {
-    const vals = universe.map(r => val(r, key)).filter(v => v != null && (key !== "peg" || v > 0)).sort((a,b) => a-b);
+    const vals = universe.map(r => val(r, key)).filter(v => v != null && (!LOWER_POSITIVE.has(key) || v > 0)).sort((a,b) => a-b);
     ranks[key] = vals;
   }
   for (const r of rows) {
     let sum = 0, w = 0;
     for (const [key, weight] of SCORE_PARTS) {
       const v = val(r, key), arr = ranks[key];
-      if (v == null || arr.length < 2 || (key === "peg" && v <= 0)) continue;
+      if (v == null || arr.length < 2 || (LOWER_POSITIVE.has(key) && v <= 0)) continue;
       let lo = 0, hi = arr.length;
       while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; }
       let pct = lo / (arr.length - 1);
@@ -366,7 +403,7 @@ function renderFilters() {
       const input = f.op === "bool" ? "" :
         `<div style="display:flex;align-items:center"><span class="op">${f.op === "min" ? "≥" : "≤"}</span>
          <input type="number" step="any" data-val="${f.key}" value="${esc(state.values[f.key])}" ${on ? "" : "disabled"}>
-         <span class="op" style="margin-left:3px">${f.unit === "%" ? "%" : "x"}</span></div>`;
+         <span class="op" style="margin-left:3px">${f.unit === "%" ? "%" : f.unit === "Mrd" ? "Mrd" : "x"}</span></div>`;
       return `<div class="f ${on ? "" : "off"}">
         <input type="checkbox" id="cb-${f.key}" data-act="${f.key}" ${on ? "checked" : ""}>
         <label for="cb-${f.key}">${esc(f.label)}</label>${input || "<span></span>"}
@@ -376,7 +413,8 @@ function renderFilters() {
 
 function renderPresets() {
   $("presets").innerHTML = Object.keys(PRESETS).map(n =>
-    `<button class="btn ${state.preset === n ? "on" : ""}" data-preset="${esc(n)}">${esc(n)}</button>`).join("");
+    `<button class="btn ${state.preset === n ? "on" : ""}" data-preset="${esc(n)}" title="${esc(PRESET_HELP[n] || "")}">${esc(n)}</button>`).join("") +
+    `<p class="sub" style="width:100%;margin:6px 0 0">${esc(PRESET_HELP[state.preset] || "Eigene Einstellungen")} · ${esc((SCORE_PROFILES[state.scoreProfile] || SCORE_PROFILES.growth).label)}</p>`;
 }
 
 function renderChips() {

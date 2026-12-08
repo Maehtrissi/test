@@ -84,6 +84,17 @@ def revenue_cagr(ticker):
         return None, None
 
 
+def dividend_yield(info):
+    """Dividendenrendite als Anteil (0.03 = 3 %). Yahoo liefert dividendYield in Prozent."""
+    trailing = num(info.get("trailingAnnualDividendYield"))
+    if trailing is not None and 0 < trailing < 0.5:
+        return trailing
+    pct = num(info.get("dividendYield"))
+    if pct is not None and 0 < pct < 50:
+        return pct / 100
+    return 0.0 if info.get("quoteType") == "EQUITY" else None
+
+
 RETRY = "RETRY"
 
 
@@ -152,6 +163,10 @@ def fetch_one(symbol, indices):
         "insiders": num(info.get("heldPercentInsiders")),
         "analystUpside": (target / price - 1) if (target and price) else None,
         "recommendation": num(info.get("recommendationMean")),
+        "divYield": dividend_yield(info),
+        "payoutRatio": num(info.get("payoutRatio")),
+        "divYield5y": (num(info.get("fiveYearAvgDividendYield")) or 0) / 100 or None,
+        "beta": num(info.get("beta")),
     }
 
 
