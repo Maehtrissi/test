@@ -4,6 +4,7 @@ S&P 500 und Nasdaq 100 werden bei jedem Lauf frisch von Wikipedia geladen.
 Schweiz und Europa sind fest hinterlegt (Yahoo-Finance-Kürzel).
 """
 
+import re
 from io import StringIO
 
 import pandas as pd
@@ -22,17 +23,39 @@ def _yahoo(symbol):
     return str(symbol).strip().replace(".", "-")
 
 
+TICKER_RE = re.compile(r"^[A-Z]{1,5}([.\-][A-Z])?$")
+
+
+def _clean(values):
+    return [_yahoo(v) for v in values.dropna().astype(str).str.strip() if TICKER_RE.match(v.strip())]
+
+
 def _ticker_column(url, min_rows):
-    """Sucht in allen Tabellen der Seite eine Spalte «Ticker»/«Symbol» mit genug Zeilen."""
-    for t in _wiki_tables(url):
-        if len(t) < min_rows:
-            continue
+    """Sucht in den Tabellen der Seite die Spalte mit den Tickern.
+
+    1. Spaltenname enthält «Ticker» oder «Symbol»
+    2. sonst: erste Zeile enthält «Ticker»/«Symbol» (Kopf als Datenzeile eingelesen)
+    3. sonst: Spalte, in der fast alle Werte wie Ticker aussehen
+    """
+    all_tables = _wiki_tables(url)
+    tables = [t for t in all_tables if len(t) >= min_rows]
+    print(f"  {url.rsplit('/', 1)[-1]}: {len(all_tables)} Tabellen, gross genug:",
+          [(len(t), list(map(str, t.columns))[:4]) for t in tables])
+    for t in tables:
         cols = [" ".join(map(str, c)) if isinstance(c, tuple) else str(c) for c in t.columns]
         for i, name in enumerate(cols):
-            low = name.lower()
-            if "ticker" in low or "symbol" in low:
-                values = t.iloc[:, i].dropna().astype(str)
-                return [_yahoo(s) for s in values if 0 < len(s) <= 6]
+            if re.search(r"ticker|symbol", name, re.I):
+                return _clean(t.iloc[:, i])
+    for t in tables:
+        first = t.iloc[0].astype(str)
+        for i, cell in enumerate(first):
+            if re.search(r"ticker|symbol", cell, re.I):
+                return _clean(t.iloc[1:, i])
+    for t in tables:
+        for i in range(t.shape[1]):
+            found = _clean(t.iloc[:, i])
+            if len(found) >= 0.9 * len(t):
+                return found
     return []
 
 
@@ -43,6 +66,16 @@ def sp500():
 def nasdaq100():
     return _ticker_column("https://en.wikipedia.org/wiki/Nasdaq-100", 90)
 
+
+# Reserve, falls Wikipedia nicht gelesen werden kann (Stand Ende 2026, ungefähr)
+NASDAQ100_FALLBACK = """
+AAPL MSFT NVDA AMZN GOOGL GOOG META AVGO TSLA COST NFLX PLTR ASML AMD CSCO TMUS AZN LIN
+INTU PEP ISRG TXN QCOM BKNG AMGN ADBE AMAT HON SHOP GILD PANW ARM LRCX MU ADP CMCSA ADI
+KLAC APP MELI INTC VRTX SBUX CRWD CEG MSTR CTAS DASH ORLY MDLZ PDD FTNT ABNB MAR SNPS CDNS
+REGN ADSK MNST AEP CSX WDAY PYPL CHTR ROP PCAR TRI NXPI AXON IDXX FAST PAYX ROST KDP DDOG
+EXC XEL ZS FANG CCEP TEAM VRSK CTSH BKR EA GEHC TTWO ODFL KHC LULU CSGP MCHP DXCM CDW ANSS
+BIIB ON GFS WBD MDB TTD
+""".split()
 
 SWITZERLAND = [s + ".SW" for s in """
 NESN NOVN ROG UBSG ZURN ABBN CFR SIKA HOLN LONN ALC GIVN PGHN SREN SCMN LOGN
@@ -85,6 +118,9 @@ def all_tickers():
         groups["Nasdaq 100"] = nasdaq100()
     except Exception as exc:  # noqa: BLE001
         print("Nasdaq 100 konnte nicht geladen werden:", exc)
+    if not groups["Nasdaq 100"]:
+        print("Nasdaq 100 nicht erkannt, nehme die hinterlegte Liste.")
+        groups["Nasdaq 100"] = NASDAQ100_FALLBACK
 
     result = {}
     for name, tickers in groups.items():
