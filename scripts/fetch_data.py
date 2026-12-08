@@ -64,10 +64,14 @@ def revenue_cagr(ticker):
             return None, None
         row = next((r for r in ("Total Revenue", "TotalRevenue", "Operating Revenue", "OperatingRevenue")
                     if r in stmt.index), None)
-        if row is None:
+        if row is None and "Gross Profit" in stmt.index and "Cost Of Revenue" in stmt.index:
+            # Umsatz = Bruttogewinn + Kosten der verkauften Waren
+            rev = (stmt.loc["Gross Profit"] + stmt.loc["Cost Of Revenue"]).dropna().sort_index()
+        elif row is None:
             _debug(f"{ticker.ticker}: {len(stmt.index)} Zeilen, mit rev/sales: {[i for i in stmt.index if re.search('rev|sales', str(i), re.I)]}, Spalten {list(stmt.columns)[:4]}")
             return None, None
-        rev = stmt.loc[row].dropna().sort_index()  # alt -> neu
+        else:
+            rev = stmt.loc[row].dropna().sort_index()  # alt -> neu
         rev = rev[rev > 0]
         if len(rev) < 2:
             return None, None
